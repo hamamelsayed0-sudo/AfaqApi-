@@ -101,7 +101,16 @@ async function buildMessages(body) {
   const message = String(body.message || body.question || '').trim();
   let context = '';
   let sources = [];
-  if (/طقس|حرارة|مطر|رياح/.test(message)) {
+  const urlMatch = message.match(/https?:\/\/[^\s]+/);
+  if (urlMatch) {
+    try {
+      const page = await (await fetch(urlMatch[0], {headers:{'User-Agent':'Mozilla/5.0'}, signal: AbortSignal.timeout(8000)})).text();
+      const text = page.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,12000);
+      context = '\n\nنص الصفحة من الرابط، حلله ولخصه وأجب عن طلب المستخدم منه:\n' + text;
+      sources = [{title:urlMatch[0], snippet:'تصفح مباشر'}];
+    } catch {}
+  }
+  if (!context && /طقس|حرارة|مطر|رياح/.test(message)) {
     try {
       const city = (message.match(/في\s+([^؟?]+)/)?.[1] || 'القاهرة').replace(/غدا|غدًا|اليوم/g,'').trim();
       const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ar&name=' + encodeURIComponent(city))).json();
