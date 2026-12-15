@@ -91,12 +91,12 @@ function engineOrder(env, requested) {
 
 async function callEngine(env, id, messages, stream) {
   const e = ENGINES[id];
-  const key = e.key(env);
+  const key = String(e.key(env)||'').trim();
   if (!key) throw new Error('لا يوجد مفتاح لهذا المحرك');
   const res = await fetch(e.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: e.model(env), messages, stream: !!stream }),
+    body: JSON.stringify({ model: e.model(env), messages, stream: !!stream, max_tokens: 1024, ...(id==='gemini'?{reasoning_effort:'low'}:{}) }),
     signal: AbortSignal.timeout(120000),
   });
   if (!res.ok) {
