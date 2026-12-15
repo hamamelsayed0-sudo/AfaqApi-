@@ -5,9 +5,6 @@ workers_dev = true
 
 # Static PWA files (index.html, manifest, sw.js, icons).
 # The worker also embeds copies, so a single-file dashboard deploy works too.
-[assets]
-directory = "./public"
-binding = "ASSETS"
 
 # Optional model overrides (not secrets):
 # [vars]

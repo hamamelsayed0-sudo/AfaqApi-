@@ -15,7 +15,7 @@ const ENGINES = {
     name: 'Groq (الأسرع)',
     key: env => env.GROQ_API_KEY,
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: env => env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    model: env => env.GROQ_MODEL || 'llama-3.1-8b-instant',
   },
   gemini: {
     name: 'Google Gemini',
