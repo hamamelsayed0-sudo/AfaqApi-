@@ -1,0 +1,233 @@
+// AfaqApi — Cloudflare Workers version (MIT)
+// Fast edge version: no sleeping server, replies stream word by word.
+// Secrets (set in Cloudflare dashboard / wrangler secret, NEVER in code):
+//   GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, AFAQ_PASSWORD (optional)
+// Optional vars: GROQ_MODEL, GEMINI_MODEL, OPENROUTER_MODEL
+
+const INDEX_HTML = "<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"theme-color\" content=\"#0b1220\">\n<link rel=\"manifest\" href=\"/manifest.webmanifest\">\n<link rel=\"icon\" href=\"/icon-192.png\">\n<link rel=\"apple-touch-icon\" href=\"/icon-192.png\">\n<title>AfaqApi — مساعدك الذكي</title>\n<link rel=\"manifest\" href=\"/manifest.webmanifest\">\n<meta name=\"theme-color\" content=\"#0b1220\">\n<link rel=\"icon\" href=\"/icon-192.png\">\n<style>\n  body{font-family:system-ui,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:16px;max-width:820px;margin-inline:auto}\n  h1{color:#f7c948} .card{background:#141d33;border:1px solid #26345c;border-radius:14px;padding:14px;margin:12px 0}\n  select,textarea,input{width:100%;box-sizing:border-box;background:#0b1220;color:#eef2ff;border:1px solid #26345c;border-radius:10px;padding:10px;margin:6px 0;font-size:16px}\n  button{background:#f7c948;color:#111;border:0;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer}\n  .msg{white-space:pre-wrap;line-height:1.8} .q{color:#9fc1ff} .meta{color:#8ea3c7;font-size:13px}\n  label{font-size:14px;color:#c8d6f5}\n</style>\n</head>\n<body>\n<h1>⚡ AfaqApi</h1>\n<p>مساعدك الذكي على خادمك الخاص — الكود لك، والمفاتيح لك، ولا يتحكم فيه أحد.</p>\n<button id=\"install\" style=\"display:none\">📲 ثبّت التطبيق على الموبايل</button>\n\n<div class=\"card\">\n  <label>المحرك</label>\n  <select id=\"engine\"></select>\n  <label><input type=\"checkbox\" id=\"search\" style=\"width:auto\"> بحث ويب قبل الإجابة</label>\n  <textarea id=\"q\" rows=\"3\" placeholder=\"اسأل أي شيء...\"></textarea>\n  <button id=\"send\">إرسال</button>\n  <span id=\"status\" class=\"meta\"></span>\n</div>\n\n<div id=\"chat\"></div>\n\n<div class=\"card\">\n  <h3>📴 أدوات بدون نت (تعمل في المتصفح)</h3>\n  <label>حاسبة سريعة: اكتب عملية مثل 15% من 200 أو 45*3</label>\n  <input id=\"calc\" placeholder=\"مثال: 15% من 200\">\n  <button onclick=\"doCalc()\">احسب</button> <span id=\"calcOut\"></span>\n  <label>ملاحظة محلية</label>\n  <textarea id=\"note\" rows=\"2\" placeholder=\"تُحفظ على جهازك فقط\"></textarea>\n  <button onclick=\"saveNote()\">حفظ الملاحظة</button> <span id=\"noteOut\" class=\"meta\"></span>\n</div>\n\n<script>\nconst $ = id => document.getElementById(id);\nasync function loadEngines(){\n  const list = await (await fetch('/api/engines')).json();\n  $('engine').innerHTML = list.map(e =>\n    `<option value=\"${e.id}\" ${e.ready?'':'disabled'}>${e.name} — ${e.model}${e.ready?'':' (بدون مفتاح)'}</option>`).join('');\n}\nasync function loadChats(){\n  const chats = await (await fetch('/api/chats')).json();\n  $('chat').innerHTML = chats.slice(-20).reverse().map(c =>\n    `<div class=\"card\"><div class=\"msg q\">🧑 ${escapeHtml(c.question)}</div>\n     <div class=\"msg\">${escapeHtml(c.answer)}</div>\n     <div class=\"meta\">${c.engine} · ${(c.ms/1000).toFixed(1)} ثانية · ${new Date(c.at).toLocaleString('ar-EG')}</div></div>`).join('');\n}\nfunction escapeHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}\n$('send').onclick = async () => {\n  const message = $('q').value.trim(); if(!message) return;\n  $('status').textContent = 'جارٍ التفكير...';\n  // بطاقة حية تُكتب فيها الإجابة كلمة كلمة فور وصولها\n  const live = document.createElement('div');\n  live.className = 'card';\n  live.innerHTML = `<div class=\"msg q\">🧑 ${escapeHtml(message)}</div><div class=\"msg\"></div><div class=\"meta\"></div>`;\n  $('chat').prepend(live);\n  const liveAnswer = live.children[1], liveMeta = live.children[2];\n  try{\n    const r = await fetch('/api/ask-stream',{method:'POST',headers:{'Content-Type':'application/json'},\n      body:JSON.stringify({engine:$('engine').value,message,search:$('search').checked,\n        password:localStorage.getItem('afaq_password')||''})});\n    if(r.status===401){\n      live.remove();\n      const p = prompt('أدخل كلمة مرور التطبيق:');\n      if(p){localStorage.setItem('afaq_password',p); $('send').click();}\n      return;\n    }\n    if(!r.ok || !r.body) throw new Error('خطأ في الاتصال');\n    const reader = r.body.getReader(), decoder = new TextDecoder();\n    let buf = '', got = false;\n    for(;;){\n      const {done, value} = await reader.read();\n      if(done) break;\n      buf += decoder.decode(value, {stream:true});\n      let i;\n      while((i = buf.indexOf('\\n\\n')) >= 0){\n        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);\n        if(!line.startsWith('data:')) continue;\n        const ev = JSON.parse(line.slice(5));\n        if(ev.token){ got = true; liveAnswer.textContent += ev.token; $('status').textContent = '✍️ يكتب الآن...'; }\n        if(ev.error) throw new Error(ev.error);\n        if(ev.done){\n          $('q').value='';\n          $('status').textContent = `⚡ ${ev.engine} في ${(ev.ms/1000).toFixed(1)} ثانية`;\n          liveMeta.textContent = `${ev.engine} · ${(ev.ms/1000).toFixed(1)} ثانية`;\n        }\n      }\n    }\n    if(!got) throw new Error('رد فارغ');\n  }catch(e){\n    if(!liveAnswer.textContent) live.remove();\n    $('status').textContent = '⚠️ ' + e.message + ' (جرّب الأدوات المحلية بالأسفل)';\n  }\n};\n// تثبيت التطبيق على الموبايل + فتح فوري من الكاش\nif('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});\nlet installPrompt = null;\nwindow.addEventListener('beforeinstallprompt', e => {\n  e.preventDefault(); installPrompt = e; $('install').style.display = 'block';\n});\n$('install').onclick = async () => {\n  if(!installPrompt) return;\n  installPrompt.prompt();\n  await installPrompt.userChoice;\n  installPrompt = null; $('install').style.display = 'none';\n};\nfunction doCalc(){\n  let s = $('calc').value.replace(/من/g,'*').replace(/٪/g,'%').trim();\n  const m = s.match(/^([\\d.]+)%\\s*\\*\\s*([\\d.]+)$/);\n  if(m){ $('calcOut').textContent = '= ' + (m[1]/100*m[2]); return; }\n  if(/^[\\d\\s.+\\-*/()]+$/.test(s)){ try{ $('calcOut').textContent = '= ' + Function('return('+s+')')(); return; }catch{} }\n  $('calcOut').textContent = 'صيغة غير مفهومة';\n}\nfunction saveNote(){ localStorage.setItem('afaq_note', $('note').value); $('noteOut').textContent='حُفظت محليًا ✓'; }\n$('note').value = localStorage.getItem('afaq_note')||'';\nloadEngines(); loadChats();\nif('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});\n</script>\n</body>\n</html>\n";
+const MANIFEST = "{\"background_color\":\"#0b1220\",\"description\":\"مساعد ذكي عربي على خادمك الخاص\",\"dir\":\"rtl\",\"display\":\"standalone\",\"icons\":[{\"purpose\":\"any\",\"sizes\":\"192x192\",\"src\":\"/icon-192.png\",\"type\":\"image/png\"},{\"purpose\":\"any\",\"sizes\":\"512x512\",\"src\":\"/icon-512.png\",\"type\":\"image/png\"}],\"lang\":\"ar\",\"name\":\"AfaqApi — مساعدك الذكي\",\"scope\":\"/\",\"short_name\":\"AfaqApi\",\"start_url\":\"/\",\"theme_color\":\"#0b1220\"}";
+const SW_JS = "// AfaqApi service worker — يجعل التطبيق قابلًا للتثبيت على الموبايل\n// ويفتح الواجهة فورًا من الكاش حتى لو الخادم نائمًا أو النت ضعيفًا.\nconst CACHE = 'afaqapi-v2';\nconst SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];\n\nself.addEventListener('install', e => {\n  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));\n});\nself.addEventListener('activate', e => {\n  e.waitUntil(\n    caches.keys()\n      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))\n      .then(() => self.clients.claim())\n  );\n});\nself.addEventListener('fetch', e => {\n  const url = new URL(e.request.url);\n  // طلبات API: الشبكة دائمًا (لا كاش للإجابات)\n  if (url.pathname.startsWith('/api/') || e.request.method !== 'GET') return;\n  // الواجهة: الكاش أولًا للفتح الفوري، مع تحديث في الخلفية\n  e.respondWith(\n    caches.match(e.request).then(cached => {\n      const network = fetch(e.request).then(res => {\n        if (res.ok) caches.open(CACHE).then(c => c.put(e.request, res.clone()));\n        return res;\n      }).catch(() => cached);\n      return cached || network;\n    })\n  );\n});\n";
+const ICON_192_B64 = "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAFFElEQVR4nO3czZUTMRBF4RoOO3YcApglqRAxqRAEQbBozmD8K+mV1Kqq+yVAu3X93GMY3r58fTdg1KezLwCxERAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQEyedT/tTfP7+f8uem9+3Hr8V/4tuyv0wlmsXWxDQ9ILo53dSSJgZEOluZlNGUgF6ms/6juoj1d94/oEevgWgWW3MQngGRzoZmH4pbQHcvlHQ2Me90fAK6vT7S2dCMY3L4Jpp6org9F/0nZXWBrq6gZjrHTQj02h1PTVog6rGA9djN1So7NB4Q9YTm1dBgQNRzCP1tu0tDDg/RZetJ4JyfwkK/7Rzluw8Dr6g7ID68khE/yKSPsMr1ZJqfdT/GZ7pritz3oevVjS9Q5fnJZ/g0OwLK/bZrV+E+tL/GwQVifvIZO1N+radPhfnp0hrQ5Y0rOz/p67k82cYXywJBQkCtnrwjy06yERBETQHxAJT+6edD72MQCwQJAb1WZ34GENAL1PMcAUFCQM8wPy8RECQE9BDz04KAICGg+5ifRgR0B/W0IyBICOga89OFgCAhoP8wP70ICBIC+of5GUBAf1HPGAKChIDMmB8BAUFCQMyPpHpA1COqHhBEpQNifnSlA4KubkDMj4u6AXmp+bveH4oGxPx4qRgQ9TiqGBAclQuI+fFVLiD4qhUQ8+OuVkBwVygg5meGKgFRzyRVAsIkJQJifuYpERDmyR8Q8zPV57MvYK4F9awJdNu/88+/QAlsW4/lDogPrwUyB5TDzvNjiQPKMT+b12OJA0pg/3osa0A55ieEhAHlqCfE/FjKgBKIUo/lCyjH/ASSLaAEAs2PJQsowfzEqseSBRRduHosU0AJ5ieiJAElqCfi/FiagKILWo/lCCj6/MStx3IEhBOFD4j5OVf4gEKLXo9FDyj6/CQQOKDo9SSYHwsdUGg56rG4AYWenzT1WNyAsImQATE/+4gXEPVsJV5A2EqwgJif3QQLKK6U9VisgOLOT9Z6LFZA2FCYgJifPYX5D6ZmH8OkQHPXY4EWCHsiIDPmR0BAs1SoxwhokiL1GAFBRED+6syPEZB5P0GXqscICCIC8lRtfoyAHBWsxwjI6wGoZj1GQBARkIOy82MEpKtcjxGQqHg9VjyguP9IbR+lAxIxP0ZAw6jnQECQENAI5udD3YCGn6Cp51LdgMZQzxUCgoSAOjA/twioFfXcVTQgvoP2UjSgXszPIwT0GvU8QUAvUM9zFQPiAchRxYDaMT8vEdBD1NOCgCAhoPuYn0blAmp5gqaeduUCeol6uhAQJAT0H+anFwH9Qz0DagXEd9DumgK6fGtmPQPm53B5vi33pNYCPUI9wwiIeiQEBElrQAkeg+5eNvNzqfcByIovEPXoBgMKOkKXqOfK2Jl2BMQdr6P9rMc/wmKN0NXV8ma4MnyafQHluO85XsU8XfdHeoiONUJ4RDnH7oCu8gzXEPNzRfxwH1mguGcQ98rXGLg/Dt8D7T9CxxVSzy397AYDiv5BBnP6yXR8gaI0xPzc5fW9xtuXr+87XAdWcjw1NaDbqzEy2pj7YTk8RN9ewbYfZ8XNeKs7LNCBfyyxs3mn4xaQPR4eMjrR7EPxDOhARptYcxD+AVnDMxAxTbL+zk8J6MCj9FYmvWknBnQgo9NN3fvpAX2gpMXWPCesC+gSMU2y/uHynICQRulf64GOgCAhIEgICBICgoSAICEgSAgIEgKChIAg+QNHo6zsxWFKfwAAAABJRU5ErkJggg==";
+const ICON_512_B64 = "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";
+
+const ENGINES = {
+  groq: {
+    name: 'Groq (الأسرع)',
+    key: env => env.GROQ_API_KEY,
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: env => env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  },
+  gemini: {
+    name: 'Google Gemini',
+    key: env => env.GEMINI_API_KEY,
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    model: env => env.GEMINI_MODEL || 'gemini-3.6-flash',
+  },
+  openrouter: {
+    name: 'OpenRouter (نماذج مجانية)',
+    key: env => env.OPENROUTER_API_KEY,
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: env => env.OPENROUTER_MODEL || 'openrouter/free',
+  },
+};
+
+const json = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// Optional keyless web search via DuckDuckGo HTML (same as server.js)
+async function webSearch(q) {
+  try {
+    const res = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(15000),
+    });
+    const html = await res.text();
+    const results = [];
+    const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html)) && results.length < 5) {
+      const clean = s => s.replace(/<[^>]+>/g, '').trim();
+      results.push({ title: clean(m[2]), snippet: clean(m[3]) });
+    }
+    return results;
+  } catch { return []; }
+}
+
+async function buildMessages(body) {
+  const message = String(body.message || body.question || '').trim();
+  let context = '';
+  let sources = [];
+  if (body.search) {
+    sources = await webSearch(message);
+    if (sources.length) {
+      context = '\n\nنتائج بحث ويب حديثة، استخدمها واذكر أرقامها:\n' +
+        sources.map((s, i) => `[${i + 1}] ${s.title}: ${s.snippet}`).join('\n');
+    }
+  }
+  const history = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+  const messages = history.length
+    ? [{ role: 'system', content: 'أنت AfaqApi، مساعد ذكي عربي. أجب بالعربية بوضوح واختصار مفيد، واذكر المصادر عند استخدام نتائج البحث.' },
+       ...history.slice(0, -1),
+       { role: 'user', content: message + context }]
+    : [{ role: 'system', content: 'أنت AfaqApi، مساعد ذكي عربي. أجب بالعربية بوضوح واختصار مفيد، واذكر المصادر عند استخدام نتائج البحث.' },
+       { role: 'user', content: message + context }];
+  return { message, messages, sources };
+}
+
+function engineOrder(env, requested) {
+  const first = ENGINES[requested] ? requested : 'groq';
+  return [first, ...Object.keys(ENGINES).filter(k => k !== first && ENGINES[k].key(env))];
+}
+
+async function callEngine(env, id, messages, stream) {
+  const e = ENGINES[id];
+  const key = e.key(env);
+  if (!key) throw new Error('لا يوجد مفتاح لهذا المحرك');
+  const res = await fetch(e.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: e.model(env), messages, stream: !!stream }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error?.message || `خطأ من المحرك (${res.status})`);
+  }
+  return res;
+}
+
+async function handleChat(request, env) {
+  const body = await request.json().catch(() => ({}));
+  if (env.AFAQ_PASSWORD && body.password !== env.AFAQ_PASSWORD) {
+    return json({ error: 'كلمة المرور غير صحيحة' }, 401);
+  }
+  const { message, messages, sources } = await buildMessages(body);
+  if (!message) return json({ error: 'اكتب سؤالًا أولًا' }, 400);
+  const started = Date.now();
+  let lastErr;
+  for (const id of engineOrder(env, body.engine || 'groq')) {
+    try {
+      const res = await callEngine(env, id, messages, false);
+      const data = await res.json().catch(() => ({}));
+      const answer = data?.choices?.[0]?.message?.content || '';
+      if (!answer) throw new Error('رد فارغ');
+      return json({ answer, engine: id, model: ENGINES[id].model(env), ms: Date.now() - started, sources });
+    } catch (err) { lastErr = err; }
+  }
+  return json({ error: 'كل المحركات فشلت: ' + (lastErr?.message || '') }, 502);
+}
+
+async function handleChatStream(request, env) {
+  const body = await request.json().catch(() => ({}));
+  if (env.AFAQ_PASSWORD && body.password !== env.AFAQ_PASSWORD) {
+    return json({ error: 'كلمة المرور غير صحيحة' }, 401);
+  }
+  const { message, messages } = await buildMessages(body);
+  if (!message) return json({ error: 'اكتب سؤالًا أولًا' }, 400);
+  const started = Date.now();
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const emit = obj => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+      let answer = '', usedEngine, lastErr;
+      for (const id of engineOrder(env, body.engine || 'groq')) {
+        try {
+          const res = await callEngine(env, id, messages, true);
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, nl).trim();
+              buf = buf.slice(nl + 1);
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (payload === '[DONE]') continue;
+              try {
+                const token = JSON.parse(payload)?.choices?.[0]?.delta?.content;
+                if (token) { answer += token; usedEngine = id; emit({ token }); }
+              } catch { /* partial line — ignore */ }
+            }
+          }
+          if (answer) break;
+          throw new Error('رد فارغ');
+        } catch (err) {
+          lastErr = err;
+          if (answer) break; // streaming already started — do not restart on another engine
+        }
+      }
+      if (!answer) emit({ error: 'كل المحركات فشلت: ' + (lastErr?.message || '') });
+      else emit({ done: true, engine: usedEngine, ms: Date.now() - started });
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === '/healthz') return json({ ok: true, app: 'AfaqApi', platform: 'cloudflare-workers' });
+
+      if (url.pathname === '/api/engines') {
+        return json(Object.entries(ENGINES).map(([id, e]) => ({
+          id, name: e.name, model: e.model(env), ready: !!e.key(env),
+        })));
+      }
+
+      // Workers have no disk; chats live on the phone (localStorage). Optional KV can be added later.
+      if (url.pathname === '/api/chats' && request.method === 'GET') return json([]);
+
+      if ((url.pathname === '/api/chat' || url.pathname === '/api/ask') && request.method === 'POST') {
+        return handleChat(request, env);
+      }
+      if ((url.pathname === '/api/chat-stream' || url.pathname === '/api/ask-stream') && request.method === 'POST') {
+        return handleChatStream(request, env);
+      }
+
+      // Static PWA files: prefer ASSETS binding when deployed with wrangler,
+      // fall back to the embedded copies for single-file dashboard deploys.
+      if (env.ASSETS && request.method === 'GET' && !url.pathname.startsWith('/api/')) {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes.status !== 404) return assetRes;
+      }
+      if (url.pathname === '/' || url.pathname === '/index.html') {
+        return new Response(INDEX_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+      if (url.pathname === '/manifest.webmanifest') {
+        return new Response(MANIFEST, { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+      }
+      if (url.pathname === '/sw.js') {
+        return new Response(SW_JS, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+      }
+      if (url.pathname === '/icon-192.png' || url.pathname === '/icon-512.png') {
+        const b64 = url.pathname.includes('192') ? ICON_192_B64 : ICON_512_B64;
+        return new Response(b64ToBytes(b64), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
+      }
+      return json({ error: 'غير موجود' }, 404);
+    } catch (err) {
+      return json({ error: String(err.message || err) }, 500);
+    }
+  },
+};

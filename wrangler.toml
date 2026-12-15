@@ -1,0 +1,22 @@
+name = "afaqapi"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Static PWA files (index.html, manifest, sw.js, icons).
+# The worker also embeds copies, so a single-file dashboard deploy works too.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Optional model overrides (not secrets):
+# [vars]
+# GROQ_MODEL = "openai/gpt-oss-120b"
+# GEMINI_MODEL = "gemini-3.6-flash"
+# OPENROUTER_MODEL = "openrouter/free"
+
+# Secrets are set separately, never in this file:
+#   wrangler secret put GROQ_API_KEY
+#   wrangler secret put GEMINI_API_KEY
+#   wrangler secret put OPENROUTER_API_KEY
+#   wrangler secret put AFAQ_PASSWORD   (optional)
