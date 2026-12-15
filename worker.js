@@ -260,6 +260,11 @@ export default {
       }
 
       // Workers have no disk; chats live on the phone (localStorage). Optional KV can be added later.
+      if (url.pathname === '/api/image' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const out = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt: String(body.prompt || 'beautiful mosque at sunset') });
+        return json({ image: 'data:image/jpeg;base64,' + out.image });
+      }
       if (url.pathname === '/api/chats' && request.method === 'GET') return json([]);
 
       if ((url.pathname === '/api/chat' || url.pathname === '/api/ask') && request.method === 'POST') {
