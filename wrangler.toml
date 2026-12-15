@@ -17,3 +17,6 @@ workers_dev = true
 #   wrangler secret put GEMINI_API_KEY
 #   wrangler secret put OPENROUTER_API_KEY
 #   wrangler secret put AFAQ_PASSWORD   (optional)
+[vars]
+GROQ_MODEL = "openai/gpt-oss-20b"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
