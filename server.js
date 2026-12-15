@@ -92,7 +92,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'), 'text/html; charset=utf-8');
+      return send(res, 200, fs.readFileSync(path.join(__dirname,'index.html'), 'utf8'), 'text/html; charset=utf-8');
     }
     if (url.pathname === '/api/engines') {
       return send(res, 200, Object.entries(ENGINES).map(([id, e]) => ({
