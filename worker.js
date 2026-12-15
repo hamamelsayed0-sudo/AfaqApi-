@@ -91,6 +91,8 @@ async function webSearch(q) {
     fetch('https://api.gbif.org/v1/species/search?limit=3&q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.scientificName||'',snippet:'GBIF أحياء'}))).catch(()=>[]),
     fetch('https://restcountries.com/v3.1/name/' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(Array.isArray(j)?j:[]).slice(0,2).map(x=>({title:x.name?.common||'',snippet:'دول وسياسة وسكان '+(x.population||'')}))).catch(()=>[]),
     fetch('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=2&orderby=time', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>/زلزال|بحار|محيط/.test(q)?(j.features||[]).map(x=>({title:x.properties?.title||'',snippet:'USGS جيولوجيا'})):[]).catch(()=>[]),
+    fetch('https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&pageSize=3&query=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.resultList?.result||[]).map(x=>({title:x.title||'',snippet:'Europe PMC '+(x.pubYear||'')}))).catch(()=>[]),
+    fetch('https://doaj.org/api/search/articles/' + encodeURIComponent(q) + '?pageSize=3', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.bibjson?.title||'',snippet:'DOAJ مجلات محكمة'}))).catch(()=>[]),
   ];
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
