@@ -29,6 +29,18 @@ const ENGINES = {
     url: 'https://openrouter.ai/api/v1/chat/completions',
     model: env => env.OPENROUTER_MODEL || 'openrouter/free',
   },
+  cerebras: {
+    name: 'Cerebras (بديل مجاني فائق السرعة)',
+    key: env => env.CEREBRAS_API_KEY,
+    url: 'https://api.cerebras.ai/v1/chat/completions',
+    model: env => env.CEREBRAS_MODEL || 'llama-3.3-70b',
+  },
+  mistral: {
+    name: 'Mistral (بديل مجاني)',
+    key: env => env.MISTRAL_API_KEY,
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    model: env => env.MISTRAL_MODEL || 'mistral-small-latest',
+  },
 };
 
 const json = (obj, status = 200) =>
