@@ -121,7 +121,7 @@ async function handleChat(request, env) {
       const data = await res.json().catch(() => ({}));
       const answer = data?.choices?.[0]?.message?.content || '';
       if (!answer) throw new Error('رد فارغ');
-      return json({ answer, engine: id, model: ENGINES[id].model(env), ms: Date.now() - started, sources });
+      return json({ answer, engine: id, model: ENGINES[id].model(env), ms: Date.now() - started, sources, tried: lastErr?String(lastErr.message||lastErr):undefined });
     } catch (err) { lastErr = err; }
   }
   return json({ error: 'كل المحركات فشلت: ' + (lastErr?.message || '') }, 502);
