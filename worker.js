@@ -55,6 +55,10 @@ async function webSearch(q) {
     fetch('https://api.crossref.org/works?rows=3&query=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.message?.items||[]).map(x=>({title:(x.title||[])[0]||'',snippet:'Crossref '+(x.DOI||'')}))).catch(()=>[]),
     fetch('https://api.openalex.org/works?per-page=3&search=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.display_name||'',snippet:'OpenAlex '+(x.publication_year||'')}))).catch(()=>[]),
     fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.query?.search||[]).map(x=>({title:x.title,snippet:clean(x.snippet)}))).catch(()=>[]),
+    fetch('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=3&term=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.esearchresult?.idlist||[]).map(id=>({title:'PubMed '+id,snippet:'بحث طبي'}))).catch(()=>[]),
+    fetch('https://openlibrary.org/search.json?limit=3&q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.docs||[]).map(x=>({title:x.title||'',snippet:'Open Library '+(x.first_publish_year||'')}))).catch(()=>[]),
+    fetch('https://www.wikidata.org/w/api.php?action=wbsearchentities&language=ar&format=json&limit=3&search=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.search||[]).map(x=>({title:x.label||'',snippet:x.description||'Wikidata'}))).catch(()=>[]),
+    fetch('https://api.alquran.cloud/v1/search/' + encodeURIComponent(q) + '/all/ar', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.data?.matches||[]).slice(0,3).map(x=>({title:'سورة '+x.surah.name+' آية '+x.numberInSurah,snippet:x.text}))).catch(()=>[]),
   ];
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
