@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AfaqApi — مساعدك الذكي</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:16px;max-width:820px;margin-inline:auto}
+  h1{color:#f7c948} .card{background:#141d33;border:1px solid #26345c;border-radius:14px;padding:14px;margin:12px 0}
+  select,textarea,input{width:100%;box-sizing:border-box;background:#0b1220;color:#eef2ff;border:1px solid #26345c;border-radius:10px;padding:10px;margin:6px 0;font-size:16px}
+  button{background:#f7c948;color:#111;border:0;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer}
+  .msg{white-space:pre-wrap;line-height:1.8} .q{color:#9fc1ff} .meta{color:#8ea3c7;font-size:13px}
+  label{font-size:14px;color:#c8d6f5}
+</style>
+</head>
+<body>
+<h1>⚡ AfaqApi</h1>
+<p>مساعدك الذكي على خادمك الخاص — الكود لك، والمفاتيح لك، ولا يتحكم فيه أحد.</p>
+
+<div class="card">
+  <label>المحرك</label>
+  <select id="engine"></select>
+  <label><input type="checkbox" id="search" style="width:auto"> بحث ويب قبل الإجابة</label>
+  <textarea id="q" rows="3" placeholder="اسأل أي شيء..."></textarea>
+  <button id="send">إرسال</button>
+  <span id="status" class="meta"></span>
+</div>
+
+<div id="chat"></div>
+
+<div class="card">
+  <h3>📴 أدوات بدون نت (تعمل في المتصفح)</h3>
+  <label>حاسبة سريعة: اكتب عملية مثل 15% من 200 أو 45*3</label>
+  <input id="calc" placeholder="مثال: 15% من 200">
+  <button onclick="doCalc()">احسب</button> <span id="calcOut"></span>
+  <label>ملاحظة محلية</label>
+  <textarea id="note" rows="2" placeholder="تُحفظ على جهازك فقط"></textarea>
+  <button onclick="saveNote()">حفظ الملاحظة</button> <span id="noteOut" class="meta"></span>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+async function loadEngines(){
+  const list = await (await fetch('/api/engines')).json();
+  $('engine').innerHTML = list.map(e =>
+    `<option value="${e.id}" ${e.ready?'':'disabled'}>${e.name} — ${e.model}${e.ready?'':' (بدون مفتاح)'}</option>`).join('');
+}
+async function loadChats(){
+  const chats = await (await fetch('/api/chats')).json();
+  $('chat').innerHTML = chats.slice(-20).reverse().map(c =>
+    `<div class="card"><div class="msg q">🧑 ${escapeHtml(c.question)}</div>
+     <div class="msg">${escapeHtml(c.answer)}</div>
+     <div class="meta">${c.engine} · ${(c.ms/1000).toFixed(1)} ثانية · ${new Date(c.at).toLocaleString('ar-EG')}</div></div>`).join('');
+}
+function escapeHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+$('send').onclick = async () => {
+  const message = $('q').value.trim(); if(!message) return;
+  $('status').textContent = 'جارٍ التفكير...';
+  try{
+    const r = await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({engine:$('engine').value,message,search:$('search').checked,
+        password:localStorage.getItem('afaq_password')||''})});
+    const data = await r.json();
+    if(r.status===401){
+      const p = prompt('أدخل كلمة مرور التطبيق:');
+      if(p){localStorage.setItem('afaq_password',p); $('send').click();}
+      return;
+    }
+    if(!r.ok) throw new Error(data.error||'خطأ');
+    $('q').value=''; $('status').textContent = `⚡ ${data.engine} في ${(data.ms/1000).toFixed(1)} ثانية`;
+    loadChats();
+  }catch(e){ $('status').textContent = '⚠️ ' + e.message + ' (جرّب الأدوات المحلية بالأسفل)'; }
+};
+function doCalc(){
+  let s = $('calc').value.replace(/من/g,'*').replace(/٪/g,'%').trim();
+  const m = s.match(/^([\d.]+)%\s*\*\s*([\d.]+)$/);
+  if(m){ $('calcOut').textContent = '= ' + (m[1]/100*m[2]); return; }
+  if(/^[\d\s.+\-*/()]+$/.test(s)){ try{ $('calcOut').textContent = '= ' + Function('return('+s+')')(); return; }catch{} }
+  $('calcOut').textContent = 'صيغة غير مفهومة';
+}
+function saveNote(){ localStorage.setItem('afaq_note', $('note').value); $('noteOut').textContent='حُفظت محليًا ✓'; }
+$('note').value = localStorage.getItem('afaq_note')||'';
+loadEngines(); loadChats();
+</script>
+</body>
+</html>

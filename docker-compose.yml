@@ -1,0 +1,23 @@
+services:
+  afaqapi:
+    build: .
+    container_name: afaqapi
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+
+  # اختياري: نموذج مفتوح محلي — فعّله بإزالة التعليق (يحتاج رام/معالج قوي)
+  # ollama:
+  #   image: ollama/ollama
+  #   container_name: ollama
+  #   restart: unless-stopped
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama-data:/root/.ollama
+# volumes:
+#   ollama-data:
