@@ -87,6 +87,10 @@ async function webSearch(q) {
     fetch('https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.teams||[]).slice(0,3).map(x=>({title:x.strTeam||'',snippet:'رياضة '+(x.strLeague||'')}))).catch(()=>[]),
     fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j||[]).slice(0,3).map(x=>({title:x.show?.name||'',snippet:'مسلسلات '+(x.show?.premiered||'')}))).catch(()=>[]),
     fetch('https://itunes.apple.com/search?limit=3&media=movie&term=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.trackName||'',snippet:'أفلام '+(x.releaseDate||'').slice(0,4)}))).catch(()=>[]),
+    fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/' + encodeURIComponent(q) + '/JSON', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.PC_Compounds||[]).slice(0,2).map(x=>({title:'PubChem كيمياء CID '+x.id?.id?.cid,snippet:''}))).catch(()=>[]),
+    fetch('https://api.gbif.org/v1/species/search?limit=3&q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.scientificName||'',snippet:'GBIF أحياء'}))).catch(()=>[]),
+    fetch('https://restcountries.com/v3.1/name/' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(Array.isArray(j)?j:[]).slice(0,2).map(x=>({title:x.name?.common||'',snippet:'دول وسياسة وسكان '+(x.population||'')}))).catch(()=>[]),
+    fetch('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=2&orderby=time', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>/زلزال|بحار|محيط/.test(q)?(j.features||[]).map(x=>({title:x.properties?.title||'',snippet:'USGS جيولوجيا'})):[]).catch(()=>[]),
   ];
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
