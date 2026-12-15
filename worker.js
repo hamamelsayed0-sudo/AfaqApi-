@@ -96,7 +96,7 @@ async function callEngine(env, id, messages, stream) {
   const res = await fetch(e.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: e.model(env), messages, stream: !!stream, max_tokens: 1024, ...(id==='gemini'?{reasoning_effort:'low'}:{}) }),
+    body: JSON.stringify({ model: e.model(env), messages, stream: !!stream, max_tokens: 1024 }),
     signal: AbortSignal.timeout(120000),
   });
   if (!res.ok) {
