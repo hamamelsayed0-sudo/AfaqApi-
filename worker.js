@@ -46,21 +46,15 @@ function b64ToBytes(b64) {
 
 // Optional keyless web search via DuckDuckGo HTML (same as server.js)
 async function webSearch(q) {
-  try {
-    const res = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(15000),
-    });
-    const html = await res.text();
-    const results = [];
-    const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/g;
-    let m;
-    while ((m = re.exec(html)) && results.length < 5) {
-      const clean = s => s.replace(/<[^>]+>/g, '').trim();
-      results.push({ title: clean(m[2]), snippet: clean(m[3]) });
-    }
-    return results;
-  } catch { return []; }
+  const clean = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g,'&').trim();
+  const jobs = [
+    fetch('https://www.bing.com/news/search?format=rss&q=' + encodeURIComponent(q), {headers:{'User-Agent':'Mozilla/5.0'}, signal: AbortSignal.timeout(2500)}).then(r=>r.text()).then(x=>[...x.matchAll(/<item>[\s\S]*?<title>(.*?)<\/title>[\s\S]*?<description>(.*?)<\/description>/g)].slice(0,4).map(m=>({title:clean(m[1]),snippet:clean(m[2])}))).catch(()=>[]),
+    fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {headers:{'User-Agent':'Mozilla/5.0'}, signal: AbortSignal.timeout(2500)}).then(r=>r.text()).then(h=>[...h.matchAll(/<a[^>]+class="result__a"[^>]+href="[^"]+"[^>]*>(.*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/g)].slice(0,4).map(m=>({title:clean(m[1]),snippet:clean(m[2])}))).catch(()=>[]),
+    fetch('https://ar.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.query?.search||[]).map(x=>({title:x.title,snippet:clean(x.snippet)}))).catch(()=>[]),
+  ];
+  const all = (await Promise.all(jobs)).flat();
+  const seen = new Set();
+  return all.filter(r=>r.title && !seen.has(r.title) && seen.add(r.title)).slice(0,6);
 }
 
 async function buildMessages(body) {
