@@ -41,6 +41,12 @@ const ENGINES = {
     url: 'https://api.mistral.ai/v1/chat/completions',
     model: env => env.MISTRAL_MODEL || 'mistral-small-latest',
   },
+  cloudflare: {
+    name: 'Cloudflare AI (بدون مفتاح)',
+    key: env => env.AI ? 'yes' : '',
+    url: '',
+    model: env => env.CF_MODEL || '@cf/meta/llama-3.1-8b-instruct',
+  },
 };
 
 const json = (obj, status = 200) =>
@@ -125,6 +131,12 @@ async function callEngine(env, id, messages, stream) {
   const e = ENGINES[id];
   const key = String(e.key(env)||'').trim();
   if (!key) throw new Error('لا يوجد مفتاح لهذا المحرك');
+  if (id === 'cloudflare') {
+    const out = await env.AI.run(e.model(env), { messages, max_tokens: 1024 });
+    const text = out.response || '';
+    if (stream) return new Response('data: ' + JSON.stringify({choices:[{delta:{content:text}}]}) + '\n\ndata: [DONE]\n\n', {headers:{'Content-Type':'text/event-stream'}});
+    return new Response(JSON.stringify({choices:[{message:{content:text}}]}), {headers:{'Content-Type':'application/json'}});
+  }
   const res = await fetch(e.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
