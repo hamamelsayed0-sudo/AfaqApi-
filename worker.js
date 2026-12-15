@@ -67,7 +67,19 @@ async function buildMessages(body) {
   const message = String(body.message || body.question || '').trim();
   let context = '';
   let sources = [];
-  if (body.search) {
+  if (/طقس|حرارة|مطر|رياح/.test(message)) {
+    try {
+      const city = (message.match(/في\s+([^؟?]+)/)?.[1] || 'القاهرة').replace(/غدا|غدًا|اليوم/g,'').trim();
+      const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ar&name=' + encodeURIComponent(city))).json();
+      const r = g.results?.[0];
+      if (r) {
+        const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${r.latitude}&longitude=${r.longitude}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=3`)).json();
+        context = '\n\nبيانات طقس حقيقية من Open-Meteo لـ' + r.name + ': ' + JSON.stringify(w.daily) + '\nأجب منها مباشرة بدرجات الحرارة واحتمال المطر والرياح، ولا تقل إنك لا تتصل بالإنترنت.';
+        sources = [{title:'Open-Meteo', snippet:r.name}];
+      }
+    } catch {}
+  }
+  if (body.search && !context) {
     sources = await webSearch(message);
     if (sources.length) {
       context = '\n\nنتائج بحث ويب حديثة، استخدمها واذكر أرقامها:\n' +
