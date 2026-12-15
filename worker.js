@@ -83,6 +83,10 @@ async function webSearch(q) {
     fetch('https://api.github.com/search/repositories?per_page=3&q=' + encodeURIComponent(q), {headers:{'User-Agent':'AfaqApi'}, signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.items||[]).map(x=>({title:x.full_name||'',snippet:'GitHub '+(x.description||'')}))).catch(()=>[]),
     fetch('https://api.worldbank.org/v2/country/EG/indicator/NY.GDP.MKTP.CD?format=json&per_page=2', {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>/اقتصاد|ناتج|مصر/.test(q)?(j[1]||[]).map(x=>({title:'البنك الدولي: الناتج المحلي مصر '+x.date,snippet:String(x.value)})):[]).catch(()=>[]),
     fetch('https://images-api.nasa.gov/search?page_size=3&q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.collection?.items||[]).map(x=>({title:x.data?.[0]?.title||'',snippet:'NASA فضاء'}))).catch(()=>[]),
+    fetch('https://hn.algolia.com/api/v1/search?hitsPerPage=3&query=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.hits||[]).map(x=>({title:x.title||'',snippet:'Hacker News تقنية'}))).catch(()=>[]),
+    fetch('https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.teams||[]).slice(0,3).map(x=>({title:x.strTeam||'',snippet:'رياضة '+(x.strLeague||'')}))).catch(()=>[]),
+    fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j||[]).slice(0,3).map(x=>({title:x.show?.name||'',snippet:'مسلسلات '+(x.show?.premiered||'')}))).catch(()=>[]),
+    fetch('https://itunes.apple.com/search?limit=3&media=movie&term=' + encodeURIComponent(q), {signal: AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>(j.results||[]).map(x=>({title:x.trackName||'',snippet:'أفلام '+(x.releaseDate||'').slice(0,4)}))).catch(()=>[]),
   ];
   const all = (await Promise.all(jobs)).flat();
   const seen = new Set();
