@@ -15,13 +15,13 @@ const ENGINES = {
     name: 'Groq (الأسرع)',
     key: env => env.GROQ_API_KEY,
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: env => env.GROQ_MODEL || 'llama-3.1-8b-instant',
+    model: env => env.GROQ_MODEL || 'openai/gpt-oss-20b',
   },
   gemini: {
     name: 'Google Gemini',
     key: env => env.GEMINI_API_KEY,
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: env => env.GEMINI_MODEL || 'gemini-3.6-flash',
+    model: env => env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   },
   openrouter: {
     name: 'OpenRouter (نماذج مجانية)',
