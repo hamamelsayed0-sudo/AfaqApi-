@@ -287,6 +287,18 @@ export default {
           return json({ ok: true });
         }
         try {
+          if (/صورة|انشئ|أنشئ|ارسم|مصغرة|بوستر/.test(text)) {
+            try {
+              const out = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt: text + ', clear expressive image, title at bottom not covering scene, channel Nafahat Al Elm Wal Iman, no prophet faces, no invented logos' });
+              const bytes = Uint8Array.from(atob(out.image), c => c.charCodeAt(0));
+              const form = new FormData();
+              form.append('chat_id', String(chatId));
+              form.append('photo', new Blob([bytes], { type: 'image/jpeg' }), 'afaq.jpg');
+              form.append('caption', '🎨 تم إنشاء الصورة بإذن الله');
+              await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendPhoto', { method: 'POST', body: form });
+            } catch (e) { await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: 'تعذر إنشاء الصورة الآن: ' + (e.message || '') }) }); }
+            return json({ ok: true });
+          }
           const { messages } = await buildMessages({ message: text, search: true });
           let answer = '', lastErr;
           for (const id of engineOrder(env, 'groq')) {
