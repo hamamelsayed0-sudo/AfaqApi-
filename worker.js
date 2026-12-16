@@ -125,7 +125,7 @@ async function buildMessages(body) {
       }
     } catch {}
   }
-  if ((body.search || /مباريات|مباراة|كرة|طقس|أخبار|اليوم|الآن|آخر|سعر|نتيجة/.test(message)) && !context) {
+  if (!context && !/^(السلام عليكم|مرحبًا|مرحبا|أهلًا|اهلا|صباح الخير|مساء الخير|شكرًا|شكرا|تمام|حسنًا)[ .!؟?]*$/.test(message.trim()) && !/^[\d\s+\-*\/().=×÷]+$/.test(message.trim())) {
     sources = await webSearch(message);
     if (sources.length) {
       context = '\n\nنتائج بحث ويب حديثة، استخدمها واذكر أرقامها:\n' +
