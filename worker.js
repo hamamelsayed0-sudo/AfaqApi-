@@ -271,6 +271,28 @@ export default {
         const out = await env.AI.run('@cf/myshell-ai/melotts', { prompt: String(body.text || ''), lang: 'ar' });
         return new Response(out, { headers: { 'Content-Type': 'audio/mpeg' } });
       }
+      if (url.pathname === '/telegram' && request.method === 'POST') {
+        const update = await request.json().catch(() => ({}));
+        const msg = update.message || update.edited_message;
+        const chatId = msg?.chat?.id;
+        const text = msg?.text || '';
+        if (!chatId || !text || !env.TELEGRAM_BOT_TOKEN) return json({ ok: true });
+        try {
+          const { messages } = await buildMessages({ message: text, search: true });
+          let answer = '', lastErr;
+          for (const id of engineOrder(env, 'groq')) {
+            try {
+              const res = await callEngine(env, id, messages, false);
+              const data = await res.json().catch(() => ({}));
+              answer = data?.choices?.[0]?.message?.content || '';
+              if (answer) break;
+            } catch (e) { lastErr = e; }
+          }
+          if (!answer) answer = 'تعذر الرد الآن: ' + (lastErr?.message || '');
+          await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: answer.slice(0, 4000) }) });
+        } catch {}
+        return json({ ok: true });
+      }
       if (url.pathname === '/api/chats' && request.method === 'GET') return json([]);
 
       if ((url.pathname === '/api/chat' || url.pathname === '/api/ask') && request.method === 'POST') {
