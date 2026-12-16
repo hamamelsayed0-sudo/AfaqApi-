@@ -271,6 +271,11 @@ export default {
         const out = await env.AI.run('@cf/myshell-ai/melotts', { prompt: String(body.text || ''), lang: 'ar' });
         return new Response(out, { headers: { 'Content-Type': 'audio/mpeg' } });
       }
+      if (url.pathname === '/telegram/setup' && request.method === 'GET') {
+        if (!env.TELEGRAM_BOT_TOKEN) return json({ ok: false, error: 'TELEGRAM_BOT_TOKEN غير مضبوط' }, 400);
+        const res = await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent('https://afaqapi.beehhamam8.workers.dev/telegram'));
+        return json(await res.json().catch(() => ({ ok: false })));
+      }
       if (url.pathname === '/telegram' && request.method === 'POST') {
         const update = await request.json().catch(() => ({}));
         const msg = update.message || update.edited_message;
