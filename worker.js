@@ -282,6 +282,10 @@ export default {
         const chatId = msg?.chat?.id;
         const text = msg?.text || '';
         if (!chatId || !text || !env.TELEGRAM_BOT_TOKEN) return json({ ok: true });
+        if (text.startsWith('/start')) {
+          await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: 'أهلًا بك في AfaqApi 🌟 اسألني أي سؤال وسأجيبك بإذن الله.' }) });
+          return json({ ok: true });
+        }
         try {
           const { messages } = await buildMessages({ message: text, search: true });
           let answer = '', lastErr;
